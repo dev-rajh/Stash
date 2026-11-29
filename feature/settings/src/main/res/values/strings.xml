@@ -787,6 +787,40 @@
 
     <!-- Settings > Library & Storage > Reorganize Library -->
     <string name="settings_storage_reorganize_title">Reorganize existing tracks</string>
+    <!-- Send to computer: downloads copied to Download/Stash transfer for Stash for desktop to take over USB -->
+    <string name="settings_send_computer_title">Send to computer</string>
+    <plurals name="settings_send_computer_desc">
+        <item quantity="one">Puts your %1$d download (%2$s) on your computer. Plug this phone in, choose File transfer, open Stash on the computer, then tap Send to computer.</item>
+        <item quantity="other">Puts your %1$d downloads (%2$s) on your computer. Plug this phone in, choose File transfer, open Stash on the computer, then tap Send to computer.</item>
+    </plurals>
+    <string name="settings_send_computer_button">Send to computer</string>
+    <string name="settings_send_computer_usb_unplugged">Not plugged into a computer yet.</string>
+    <string name="settings_send_computer_usb_no_mtp">Plugged in, but File transfer is off: tap the USB notification and choose File transfer.</string>
+    <string name="settings_send_computer_usb_ready">Plugged into a computer, File transfer on.</string>
+    <string name="settings_send_computer_copying">Getting songs ready: %1$d of %2$d</string>
+    <string name="settings_send_computer_copying_desc">Copying them where your computer can reach them.</string>
+    <string name="settings_send_computer_preparing">Getting songs ready…</string>
+    <string name="settings_send_computer_copying_keeps">Copying them where your computer can reach them. It carries on if you leave this screen or the screen turns off.</string>
+    <string name="settings_send_computer_cancelling">Stopping…</string>
+    <string name="settings_send_computer_cancelling_desc">Removing the copies. Your downloads stay.</string>
+    <plurals name="settings_send_computer_waiting">
+        <item quantity="one">%1$d song ready. Waiting for your computer…</item>
+        <item quantity="other">%1$d songs ready. Waiting for your computer…</item>
+    </plurals>
+    <string name="settings_send_computer_waiting_desc">Open Stash on your computer: it starts taking them by itself.</string>
+    <plurals name="settings_send_computer_not_copied">
+        <item quantity="one">%1$d song could not be copied.</item>
+        <item quantity="other">%1$d songs could not be copied.</item>
+    </plurals>
+    <string name="settings_send_computer_taking">Your computer is taking them: %1$d of %2$d</string>
+    <string name="settings_send_computer_taking_desc">Keep the phone plugged in.</string>
+    <plurals name="settings_send_computer_finished">
+        <item quantity="one">Your song is on your computer.</item>
+        <item quantity="other">All %1$d songs are on your computer.</item>
+    </plurals>
+    <string name="settings_send_computer_finished_desc">You can unplug the phone. Your downloads stay on it too.</string>
+    <string name="settings_send_computer_partly">Your computer took %1$d of %2$d songs.</string>
+    <string name="settings_send_computer_partly_desc">It stopped before the rest. Plug the phone back in (File transfer) to finish, or tap Send to computer again.</string>
     <plurals name="settings_storage_reorganize_desc">
         <item quantity="one">%1$d downloaded track doesn\'t follow the \"%2$s\" structure yet. Move them now? New downloads already use it.</item>
         <item quantity="other">%1$d downloaded tracks don\'t follow the \"%2$s\" structure yet. Move them now? New downloads already use it.</item>
@@ -1022,13 +1056,13 @@
     <string name="settings_web_link_remove_device_desc">It stops seeing your phone at once. Its library stays as it is.</string>
     <string name="settings_web_link_action_remove">Remove</string>
     <string name="settings_web_link_unlink_everything_title">Unlink everything?</string>
-    <string name="settings_web_link_unlink_everything_desc">Every linked browser is unlinked at once. Nothing is deleted from any library.</string>
+    <string name="settings_web_link_unlink_everything_desc">Every linked browser and computer is unlinked at once. Nothing is deleted from any library.</string>
     <string name="settings_web_link_action_unlink_everything">Unlink everything</string>
-    <string name="settings_web_link_section_link_browser">Link a browser</string>
-    <string name="settings_web_link_not_linked_instructions">Open play.stashfm.app › Settings › Your phone</string>
+    <string name="settings_web_link_section_link_browser">Link a browser or computer</string>
+    <string name="settings_web_link_not_linked_instructions">Open play.stashfm.app, or Stash on your computer, › Settings › Your phone</string>
     <string name="settings_web_link_scan_code_button">Scan code</string>
     <string name="settings_web_link_section_linked_devices">Linked devices</string>
-    <string name="settings_web_link_link_another_browser">Link another browser</string>
+    <string name="settings_web_link_link_another_browser">Link another browser or computer</string>
     <string name="settings_web_link_up_to_four">Up to 4</string>
     <string name="settings_web_link_section_handoff">Handoff</string>
     <string name="settings_web_link_handoff_title">Pick up where you left off</string>
@@ -1060,6 +1094,8 @@
     <string name="settings_web_link_waiting_desc">Check that %s shows the same six digits, then tap Link there.</string>
     <string name="settings_web_link_linked_to">Linked to %s</string>
     <string name="settings_web_link_linked_desc">Linked. Nothing is mirrored yet.</string>
+    <string name="settings_web_link_confirm_body_after_code_computer">. Then this phone can be its remote: while Stash plays there, you see it here, and what you tap plays there.</string>
+    <string name="settings_web_link_linked_desc_computer">Linked. Open Stash there and play something: this phone becomes its remote. Play on › Computers moves your music there.</string>
     <string name="settings_web_link_code_label">"Code "</string>
     <string name="settings_web_link_scan_again">Scan again</string>
     <string name="settings_web_link_action_rename">Rename</string>
