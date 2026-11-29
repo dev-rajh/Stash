@@ -2306,7 +2306,6 @@ private fun PlaybackControls(
 @Composable
 private fun QualityLine(
     qualityText: String,
-    verdictBadge: String?,
     isStreaming: Boolean,
     onClick: (() -> Unit)? = null,
     alignStart: Boolean = false,
@@ -2316,68 +2315,39 @@ private fun QualityLine(
     } else {
         Modifier
     }
-    // The chip's text: the verdict when there is one, else qualityText's first segment —
-    // "FLAC · 24-bit/44.1 kHz · 1516 kbps · 48.1 MB" opens with the codec.
-    val chip = (verdictBadge
-        ?: qualityText.substringBefore('\u00B7').trim().takeIf { it.isNotEmpty() })
-        ?.uppercase()
-    val body = if (verdictBadge != null) qualityText else qualityText.substringAfter('\u00B7', "").trim()
-    WithAlbumChrome { pillChrome ->
+    if (isStreaming) {
         Row(
             modifier = Modifier.fillMaxWidth().then(tap),
             horizontalArrangement = if (alignStart) Arrangement.Start else Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .npGlass(RoundedCornerShape(50)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(modifier = Modifier.width(10.dp))
-                if (chip != null) {
-                    Text(
-                        text = chip,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                        ),
-                        color = pillChrome.accent,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .background(pillChrome.accent.copy(alpha = 0.10f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
-                }
-                if (isStreaming) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Default.Wifi,
-                        contentDescription = "Streaming",
-                        tint = pillChrome.accent,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-                if (body.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text(
-                        text = body,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = npInk().copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-            }
+            Icon(
+                imageVector = Icons.Default.Wifi,
+                contentDescription = "Streaming",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(12.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = qualityText,
+                style = MaterialTheme.typography.bodySmall,
+                color = npInk().copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+    } else {
+        Text(
+            text = qualityText,
+            style = MaterialTheme.typography.bodySmall,
+            color = npInk().copy(alpha = 0.5f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().then(tap),
+        )
     }
 }
-
 /**
  * Sleep-timer picker, opened from the icon beside the track title. Shows
  * the live countdown (to the second) or the end-of-track status (if armed), then the preset
@@ -2804,7 +2774,6 @@ private fun PreviewQualityLineStreaming() {
     com.stash.core.ui.theme.StashTheme {
         QualityLine(
             qualityText = "OPUS \u00B7 160 kbps",
-            verdictBadge = null,
             isStreaming = true,
         )
     }
@@ -2819,8 +2788,7 @@ private fun PreviewQualityLineStreaming() {
 private fun PreviewQualityLineLocal() {
     com.stash.core.ui.theme.StashTheme {
         QualityLine(
-            qualityText = "FLAC \u00B7 24-bit/96.0 kHz \u00B7 4233 kbps \u00B7 28.4 MB",
-            verdictBadge = "Hi-Res",
+            qualityText = "FLAC \u00B7 24-bit/96.0 kHz \u00B7 4233 kbps \u00B7 28.4 MB \u00B7 Hi-Res",
             isStreaming = false,
         )
     }
