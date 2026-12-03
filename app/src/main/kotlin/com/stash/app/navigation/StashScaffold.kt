@@ -117,7 +117,8 @@ fun StashScaffold(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     // The Recap story and Your record are full screen: no mini player, no tab bar, drawn under the status bar.
-    val immersive = navBackStackEntry?.destination?.let { it.hasRoute<RecapRoute>() || it.hasRoute<YourRecordRoute>() } == true
+    // So is the account flow (sign up, sign in): the listener's covers, edge to edge.
+    val immersive = navBackStackEntry?.destination?.let { it.hasRoute<RecapRoute>() || it.hasRoute<YourRecordRoute>() || it.hasRoute<AccountRoute>() } == true
     // The artist page draws its header photo under the status bar; it keeps the bottom chrome.
     val bleedTop = immersive || navBackStackEntry?.destination?.hasRoute<SearchArtistRoute>() == true
     // "Playing on Chrome" (link-sync spec §6.7, the phone as a remote for a linked browser) shows on Home and Library.
@@ -182,8 +183,14 @@ fun StashScaffold(
     // every exit path (✕ / Back / last-deselect), which fires
     // `onSelectionModeChanged(false)` before it leaves composition. Resetting on
     // route change as well guarantees the mini-player can never stay hidden if a
-    // screen leaves the stack without that signal landing.
-    LaunchedEffect(currentRoute) { selectionActive = false }
+    // screen leaves the stack without that signal landing. Only a real change of route: after a
+    // rotation the route goes from none to the same one, and the screen (a Mornye verify page)
+    // has already asked again for the whole screen.
+    var lastRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentRoute) {
+        if (lastRoute != null && lastRoute != currentRoute) selectionActive = false
+        lastRoute = currentRoute
+    }
 
     // Android 13+ runtime permission for notifications. One-shot per install.
     RequestNotificationPermissionOnce()
