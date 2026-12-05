@@ -74,6 +74,15 @@ abstract class CargoNdkTask : DefaultTask() {
                 "or build with -Pstash.mornye=skip (the app then has no Mornye extensions). See core/mornye/rust/README.md."
         }
 
+        // Absolute paths for the tools: Gradle resolves a relative command against the daemon's
+        // own PATH, which (Android Studio, a GUI launch) may not carry the shell's Rust entries
+        // even though the env map below puts cargoBin first.
+        fun toolAbsPath(tool: String): String =
+            (sequenceOf(File(cargoBin, tool + exe)) +
+                path.split(File.pathSeparator).map { File(it, tool + exe) })
+                .firstOrNull { it.exists() }!!.absolutePath
+        val cargoTool = toolAbsPath("cargo")
+
         val env = mutableMapOf<String, String>()
         env["ANDROID_NDK_HOME"] = ndkHome.absolutePath
         env["PATH"] = cargoBin.absolutePath + File.pathSeparator + path
@@ -97,7 +106,7 @@ abstract class CargoNdkTask : DefaultTask() {
             // Release mode Rust even for the debug app: QuickJS unoptimised is about 10 times slower. `-j 2`: a cold
             // build of the engine's dependencies is heavy on a small machine.
             commandLine(
-                listOf("cargo$exe", "ndk") +
+                listOf(cargoTool, "ndk") +
                     abis.get().flatMap { listOf("-t", it) } +
                     listOf("--platform", "26", "-o", out.absolutePath, "build", "--release", "--locked", "-j", "2"),
             )
