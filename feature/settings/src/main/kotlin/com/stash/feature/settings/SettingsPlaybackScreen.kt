@@ -1,5 +1,8 @@
 package com.stash.feature.settings
 
+import com.stash.feature.settings.components.settingsTarget
+import com.stash.feature.settings.components.SettingsKey
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +16,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,8 +28,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stash.core.common.constants.StashConstants
+import com.stash.core.data.radio.RadioEngineId
 import com.stash.core.ui.R as UiR
 import com.stash.feature.settings.R
+import com.stash.feature.settings.components.SettingsChoice
+import com.stash.feature.settings.components.SettingsChoiceSheet
 import com.stash.feature.settings.components.SettingsGroupCard
 import com.stash.feature.settings.components.SettingsRowPadH
 import com.stash.feature.settings.components.SettingsRowPadV
@@ -32,6 +40,7 @@ import com.stash.feature.settings.components.SettingsScaffold
 import com.stash.feature.settings.components.SettingsSectionLabel
 import com.stash.feature.settings.components.SettingsSegmented
 import com.stash.feature.settings.components.SettingsToggleRow
+import com.stash.feature.settings.components.SettingsValueRow
 import kotlin.math.roundToInt
 
 /**
@@ -65,6 +74,9 @@ fun SettingsPlaybackScreen(
         context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     }
     val autoplayRadioEnabled by viewModel.autoplayRadioEnabled.collectAsStateWithLifecycle()
+    val radioEngine by viewModel.radioEngine.collectAsStateWithLifecycle()
+    val radioEngineOptions by viewModel.radioEngineOptions.collectAsStateWithLifecycle()
+    var radioEngineSheetOpen by remember { mutableStateOf(false) }
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
     val crossfadeDurationMs by viewModel.crossfadeDurationMs.collectAsStateWithLifecycle()
     val headphoneResumeOnReconnect by viewModel.headphoneResumeOnReconnect.collectAsStateWithLifecycle()
@@ -75,7 +87,7 @@ fun SettingsPlaybackScreen(
             SettingsGroupCard(
                 rows = buildList {
                     add {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.settingsTarget(SettingsKey.ONLINE_OR_OFFLINE).padding(10.dp)) {
                             SettingsSegmented(
                                 options = listOf(
                                     stringResource(R.string.settings_mode_online),
@@ -102,6 +114,7 @@ fun SettingsPlaybackScreen(
                     add {
                         SettingsToggleRow(
                             title = stringResource(R.string.settings_stream_on_cellular_title),
+                            modifier = Modifier.settingsTarget(SettingsKey.STREAM_ON_CELLULAR),
                             subtitle = stringResource(R.string.settings_stream_on_cellular_desc),
                             checked = streamOnCellular,
                             onCheckedChange = viewModel::onStreamOnCellularToggle,
@@ -160,14 +173,29 @@ fun SettingsPlaybackScreen(
                 add {
                     SettingsToggleRow(
                         title = stringResource(R.string.settings_autoplay_radio_title),
+                        modifier = Modifier.settingsTarget(SettingsKey.AUTOPLAY_RADIO),
                         subtitle = stringResource(R.string.settings_autoplay_radio_desc),
                         checked = autoplayRadioEnabled,
                         onCheckedChange = viewModel::onAutoplayRadioToggle,
                     )
                 }
+                // Which engine "Start radio" and autoplay use. Sits with autoplay because it
+                // shapes exactly the stations autoplay builds; absent when this build has only
+                // one engine, since there would be nothing to choose.
+                if (radioEngineOptions.size > 1) {
+                    add {
+                        SettingsValueRow(
+                            title = stringResource(R.string.settings_radio_engine_title),
+                            subtitle = stringResource(R.string.settings_radio_engine_desc),
+                            value = stringResource(radioEngine.labelRes()),
+                            onClick = { radioEngineSheetOpen = true },
+                        )
+                    }
+                }
                 add {
                     SettingsToggleRow(
                         title = stringResource(R.string.settings_crossfade_title),
+                        modifier = Modifier.settingsTarget(SettingsKey.CROSSFADE),
                         subtitle = stringResource(R.string.settings_crossfade_desc),
                         checked = crossfadeEnabled,
                         onCheckedChange = viewModel::onCrossfadeToggle,
@@ -189,6 +217,7 @@ fun SettingsPlaybackScreen(
             rows = listOf {
                 SettingsToggleRow(
                     title = stringResource(R.string.settings_headphone_resume_on_reconnect_title),
+                    modifier = Modifier.settingsTarget(SettingsKey.HEADPHONE_RESUME),
                     subtitle = stringResource(R.string.settings_headphone_resume_on_reconnect_desc),
                     checked = headphoneResumeOnReconnect,
                     onCheckedChange = viewModel::onHeadphoneResumeOnReconnectToggle,
@@ -201,7 +230,7 @@ fun SettingsPlaybackScreen(
         SettingsGroupCard(
             rows = buildList {
                 add {
-                    Column(modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.settingsTarget(SettingsKey.LYRICS).padding(10.dp)) {
                         SettingsSegmented(
                             options = listOf(
                                 stringResource(R.string.settings_lyrics_apple_music),
@@ -243,9 +272,48 @@ fun SettingsPlaybackScreen(
             text = stringResource(R.string.settings_battery_saver_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
+            modifier = Modifier.settingsTarget(SettingsKey.BATTERY_SAVER).padding(start = 4.dp, end = 4.dp, top = 12.dp),
         )
     }
+
+    if (radioEngineSheetOpen) {
+        SettingsChoiceSheet(
+            title = stringResource(R.string.settings_radio_engine_title),
+            // Only the engines this build has: a build without the YouTube Music module has
+            // nothing to offer here. An engine that can't serve yet stays listed but can't be
+            // picked, with the reason on the row — a listener looking for it needs to know why
+            // it isn't there rather than wonder whether they imagined it.
+            choices = radioEngineOptions.map { option ->
+                SettingsChoice(
+                    value = option.id,
+                    title = stringResource(option.id.labelRes()),
+                    subtitle = if (option.available) {
+                        stringResource(option.id.descriptionRes())
+                    } else {
+                        stringResource(R.string.settings_radio_engine_connect_first)
+                    },
+                    enabled = option.available,
+                )
+            },
+            selected = radioEngine,
+            onSelect = viewModel::onRadioEngineChange,
+            onDismiss = { radioEngineSheetOpen = false },
+        )
+    }
+}
+
+@StringRes
+private fun RadioEngineId.labelRes(): Int = when (this) {
+    RadioEngineId.STASH -> R.string.settings_radio_engine_stash
+    RadioEngineId.CLASSIC -> R.string.settings_radio_engine_classic
+    RadioEngineId.YOUTUBE_MUSIC -> R.string.settings_radio_engine_youtube_music
+}
+
+@StringRes
+private fun RadioEngineId.descriptionRes(): Int = when (this) {
+    RadioEngineId.STASH -> R.string.settings_radio_engine_stash_desc
+    RadioEngineId.CLASSIC -> R.string.settings_radio_engine_classic_desc
+    RadioEngineId.YOUTUBE_MUSIC -> R.string.settings_radio_engine_youtube_music_desc
 }
 
 /**
