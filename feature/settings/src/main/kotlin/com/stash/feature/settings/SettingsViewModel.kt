@@ -95,8 +95,8 @@ private const val SPOTIFY_COOKIE_INVALID = "Invalid or expired sp_dc cookie. Ple
  * Audio quality changes are persisted to DataStore via [QualityPreference] so they
  * survive app restarts and are picked up by the download pipeline.
  *
- * Equalizer state is managed by [EqualizerViewModel] on the dedicated EQ screen;
- * this ViewModel no longer owns any EQ methods.
+ * Equalizer state is managed by [com.stash.feature.settings.equalizer.SoundViewModel] on the Sound sheet;
+ * this ViewModel owns no EQ methods.
  */
 
 /**
@@ -153,6 +153,8 @@ class SettingsViewModel @Inject constructor(
     private val autoplayRadioPreference: com.stash.core.data.prefs.AutoplayRadioPreference,
     private val radioEnginePreference: com.stash.core.data.prefs.RadioEnginePreference,
     private val radioEngines: com.stash.core.data.radio.RadioEngines,
+    private val radioStartPreference: com.stash.core.data.prefs.RadioStartPreference,
+    private val radioDepthPreference: com.stash.core.data.prefs.RadioDepthPreference,
     private val headphonePreference: com.stash.core.data.prefs.HeadphonePreference,
     private val databaseBackupManager: DatabaseBackupManager,
     private val listenBrainzPreference: com.stash.core.data.listenbrainz.ListenBrainzPreference,
@@ -318,9 +320,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val valid = runCatching { listenBrainzApiClient.validateToken(token) }.getOrDefault(false)
             if (valid) {
-                listenBrainzPreference.connect(token, System.currentTimeMillis())
-                _listenBrainzTokenInput.value = ""
-                _listenBrainzTransient.value = null
+                _listenBrainzTransient.value = if (savedLogin { listenBrainzPreference.connect(token, System.currentTimeMillis()) }) {
+                    _listenBrainzTokenInput.value = ""
+                    null
+                } else {
+                    com.stash.feature.settings.components.ListenBrainzState.Error(CONNECT_SAVE_FAILED)
+                }
             } else {
                 _listenBrainzTransient.value =
                     com.stash.feature.settings.components.ListenBrainzState.Error(
@@ -328,6 +333,18 @@ class SettingsViewModel @Inject constructor(
                     )
             }
         }
+    }
+
+    /** Runs [save], which seals a login before storing it: false when this phone's Keystore would not (nothing was stored). */
+    private suspend fun savedLogin(save: suspend () -> Unit): Boolean = try {
+        save()
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Never the exception's text: it could quote the login.
+        android.util.Log.w("SettingsVM", "sign-in not saved: ${e.javaClass.simpleName}")
+        false
     }
 
     fun onDisconnectListenBrainz() {
@@ -512,6 +529,30 @@ class SettingsViewModel @Inject constructor(
 
     fun onRadioEngineChange(engine: com.stash.core.data.radio.RadioEngineId) {
         viewModelScope.launch { radioEnginePreference.setEngine(engine) }
+    }
+
+    /** "Start radio right away": a radio button starts the station from the saved engine and reach, no sheet. Off by default. */
+    val radioStartAtOnce: kotlinx.coroutines.flow.StateFlow<Boolean> =
+        radioStartPreference.atOnce.stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000),
+            false,
+        )
+
+    fun onRadioStartAtOnceToggle(enabled: Boolean) {
+        viewModelScope.launch { radioStartPreference.setAtOnce(enabled) }
+    }
+
+    /** How far a Stash station reaches: the same saved choice as the Start a radio sheet's Close / Mixed / Far out. */
+    val radioReach: kotlinx.coroutines.flow.StateFlow<com.stash.core.data.radio.v2.RadioDepth> =
+        radioDepthPreference.depths.stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000),
+            com.stash.core.data.radio.v2.RadioDepth.DEFAULT,
+        )
+
+    fun onRadioReachChange(reach: com.stash.core.data.radio.v2.RadioDepth) {
+        viewModelScope.launch { radioDepthPreference.setDepth(reach) }
     }
 
     val crossfadeEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> =
@@ -1130,7 +1171,10 @@ class SettingsViewModel @Inject constructor(
             val result = lastFmApiClient.getSession(override.token)
             result.fold(
                 onSuccess = { (username, sessionKey) ->
-                    lastFmSessionPreference.save(LastFmSession(username, sessionKey))
+                    if (!savedLogin { lastFmSessionPreference.save(LastFmSession(username, sessionKey)) }) {
+                        _localState.update { it.copy(lastFmAuthOverride = LastFmAuthState.Error(CONNECT_SAVE_FAILED)) }
+                        return@launch
+                    }
                     // Loves held back by the old session go now, their tries counted from zero
                     retryLikesAfterSignIn(com.stash.core.data.social.Destination.LAST_FM)
                     // Issue #255: the connection just became a SOURCE. Reconcile
@@ -2113,6 +2157,7 @@ class SettingsViewModel @Inject constructor(
                     _qobuzConnectError.value = "That account has no lossless subscription — Qobuz only serves FLAC to paid plans."
                 QobuzLoginResult.Error ->
                     _qobuzConnectError.value = "Couldn't reach Qobuz. Check your connection and try again."
+                QobuzLoginResult.NotSaved -> _qobuzConnectError.value = CONNECT_SAVE_FAILED
             }
             _qobuzConnecting.value = false
         }
@@ -2141,6 +2186,7 @@ class SettingsViewModel @Inject constructor(
                         _qobuzConnectError.value = "That account has no lossless subscription — Qobuz only serves FLAC to paid plans."
                     QobuzLoginResult.Error ->
                         _qobuzConnectError.value = "Couldn't reach Qobuz. Check your connection and try again."
+                    QobuzLoginResult.NotSaved -> _qobuzConnectError.value = CONNECT_SAVE_FAILED
                 }
             } catch (e: CancellationException) {
                 throw e

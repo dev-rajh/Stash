@@ -14,7 +14,6 @@ import com.stash.core.data.repository.DownloadRequestResult
 import com.stash.core.data.repository.MusicRepository
 import com.stash.core.media.PlayerRepository
 import com.stash.core.media.SleepTimerController
-import com.stash.core.model.AlbumNavTarget
 import com.stash.core.model.RadioStartResult
 import com.stash.core.model.UpgradeResult
 import com.stash.core.model.isFlac
@@ -30,6 +29,7 @@ import com.stash.data.lyrics.LyricsRepository
 import com.stash.data.lyrics.sidecar.LyricsSidecarWriter
 import com.stash.data.lyrics.source.LyricsQuery
 import com.stash.data.lyrics.source.SpotifyTrackId
+import com.stash.data.lyrics.source.SpicyLyricsSource
 import com.stash.feature.nowplaying.ui.LyricsOutputOffset
 import com.stash.feature.nowplaying.ui.LyricsViewState
 import com.stash.feature.nowplaying.ui.backCoverRequest
@@ -128,7 +128,17 @@ class NowPlayingViewModel @Inject constructor(
     // While this phone is the remote for Stash on a linked computer, Now Playing shows what the computer plays. Tests
     // leave it null (never a computer).
     private val computer: com.stash.core.media.computer.ComputerRemote? = null,
+    // "Start radio right away" (Settings > Playback): the ⋮ menu then offers Radio options. Tests leave it off.
+    private val radioStartPreference: com.stash.core.data.prefs.RadioStartPreference =
+        com.stash.core.data.prefs.RadioStartPreference.Off,
+    // The equalizer, for whether the Equalizer action shows as on. Tests leave it null (never on).
+    eqController: com.stash.core.media.equalizer.EqController? = null,
 ) : ViewModel() {
+
+    /** The equalizer shapes what plays (on where the music goes, and away from flat): its action is tinted. */
+    val eqOn: StateFlow<Boolean> = (eqController?.heard?.map { !com.stash.core.media.equalizer.EqMath.curveIsFlat(it) } ?: flowOf(false))
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** What Now Playing shows: the attached computer's state while there is one, else this phone's player's. */
     private val shownState: kotlinx.coroutines.flow.Flow<com.stash.core.model.PlayerState> = computer
@@ -293,69 +303,16 @@ class NowPlayingViewModel @Inject constructor(
     private val optimisticLikeState = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
 
     // ------------------------------------------------------------------
-    // Tap-to-album — resolve the playing track's album and navigate to it
-    // ------------------------------------------------------------------
+    // Tap-to-album — the fork's title tap opens the offline album. (The ⋮ menu's
+    // "View Album" online open now goes through MusicPages, upstream v0.9.128.)
 
     /**
-     * One-shot navigation targets emitted when the user taps "View Album".
-     * Mirrors [_artistNavEvents]/[artistNavEvents] exactly — same buffer
-     * reasoning (a config-change re-subscribe landing right after emit
-     * shouldn't drop the event).
+     * One-shot navigation targets for the title tap: opens the library's album page (the Stash
+     * songs on this device). Same buffer reasoning as [_offlineArtistNavEvents]: a config-change
+     * re-subscribe landing right after an emit must not drop it.
      */
-    private val _albumNavEvents = MutableSharedFlow<AlbumNavTarget>(extraBufferCapacity = 1)
-    val albumNavEvents: SharedFlow<AlbumNavTarget> = _albumNavEvents.asSharedFlow()
-
-    /**
-     * True while an album resolve is in flight. Mirrors [_resolvingArtist] —
-     * the screen can swap the "View Album" row's icon for a spinner and/or
-     * use this as a double-tap guard.
-     */
-    private val _resolvingAlbum = MutableStateFlow(false)
-    val resolvingAlbum: StateFlow<Boolean> = _resolvingAlbum.asStateFlow()
-
-    /**
-     * "View Album" tap. Resolves the playing track's album NAME (scoped to
-     * its artist, to disambiguate same-named albums) to a YT browseId and
-     * emits an [AlbumNavTarget]. No-op when nothing is playing, the track
-     * has no album tag, or a resolve is already in flight. Resolve
-     * miss/failure -> snackbar, no nav. This intentionally does NOT route
-     * through the local Albums library tab — it opens the real remote
-     * album page, same as [onTrackInfoTapped] opens the real artist page.
-     */
-    fun onViewAlbumTapped() {
-        val track = _uiState.value.currentTrack ?: return
-        if (_resolvingAlbum.value) return
-        val albumName = track.album
-        if (albumName.isBlank()) {
-            _userMessages.tryEmit("This track has no album info")
-            return
-        }
-        val artistName = track.albumArtist.ifBlank { track.artist }
-        _resolvingAlbum.value = true
-        viewModelScope.launch {
-            try {
-                val album = ytMusicApiClient.resolveAlbum(albumName, artistName)
-                if (album != null) {
-                    _albumNavEvents.emit(
-                        AlbumNavTarget(
-                            albumId = album.id,
-                            name = album.title,
-                            artUrl = album.thumbnailUrl,
-                            artistName = artistName,
-                        ),
-                    )
-                } else {
-                    _userMessages.emit("Couldn't find this album")
-                }
-            } catch (t: CancellationException) {
-                throw t
-            } catch (t: Throwable) {
-                _userMessages.emit("Couldn't find this album")
-            } finally {
-                _resolvingAlbum.value = false
-            }
-        }
-    }
+    private val _albumNavEvents = MutableSharedFlow<OfflineAlbumTarget>(extraBufferCapacity = 1)
+    val albumNavEvents: SharedFlow<OfflineAlbumTarget> = _albumNavEvents.asSharedFlow()
 
     // ------------------------------------------------------------------
     // Offline taps — the fork's title/artist opens (library, no network)
@@ -364,28 +321,24 @@ class NowPlayingViewModel @Inject constructor(
     /**
      * One-shot offline-artist navigation events: the artist-line tap opens the
      * local songs-by-artist list (same aggregated view as the Library's
-     * Artist tab), unlike [onTrackInfoTapped], which resolves the artist
-     * online for its real profile page (now the ⋮ menu's "More on Artist").
+     * Artist tab), unlike the ⋮ menu's View Artist row, which opens the real
+     * online profile page through MusicPages.
      */
     private val _offlineArtistNavEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val offlineArtistNavEvents: SharedFlow<String> = _offlineArtistNavEvents.asSharedFlow()
 
     /**
      * Title tap. Opens the offline (on-device Stash) album for the playing
-     * track: an [AlbumNavTarget] with a blank albumId tells the host to open
-     * the library's [AlbumDetailRoute] instead of resolving the album online
-     * (that online open stays with the ⋮ menu's "View Album"). No network.
-     * No-op when nothing is playing or the track has no album tag.
+     * track: an [AlbumNavTarget] with a blank albumId. No network. No-op when
+     * nothing is playing or the track has no album tag.
      */
     fun onTrackTitleTapped() {
         val track = _uiState.value.currentTrack ?: return
         val albumName = track.album
         if (albumName.isBlank()) return
         _albumNavEvents.tryEmit(
-            AlbumNavTarget(
-                albumId = "",
-                name = albumName,
-                artUrl = track.albumArtUrl,
+            OfflineAlbumTarget(
+                albumName = albumName,
                 artistName = track.albumArtist.ifBlank { track.artist },
             ),
         )
@@ -465,19 +418,38 @@ class NowPlayingViewModel @Inject constructor(
     val radioTuning: StateFlow<Boolean> = _radioTuning.asStateFlow()
 
     /**
-     * The radio button: opens the Start a radio sheet on the playing song. The station starts from the sheet, and
-     * because the seed is the song that is playing, it carries on from where the song is.
+     * A station a radio button started at once is being built ("Start radio right away",
+     * [PlayerRepository.radioStarting]): the radar sweep turns for it as for [radioTuning].
+     */
+    val radioStarting: StateFlow<Boolean> get() = playerRepository.radioStarting
+
+    /** "Start radio right away" is on: the radio button skips the sheet, so the ⋮ menu offers Radio options. */
+    val radioStartsAtOnce: StateFlow<Boolean> = radioStartPreference.atOnce
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
+    /**
+     * The radio button: opens the Start a radio sheet on the playing song, or with "Start radio right away" on starts
+     * the station at once ([PlayerRepository.requestRadio]). Because the seed is the song that is playing, the station
+     * carries on from where the song is.
      */
     fun openRadioSheet() {
-        val track = _uiState.value.currentTrack ?: return
-        playerRepository.requestRadio(
-            com.stash.core.media.radio.RadioPick.Song(
-                title = track.title,
-                artist = track.artist,
-                ytVideoId = track.youtubeId,
-                artUrl = track.albumArtPath ?: track.albumArtUrl,
-            ),
-            keepCurrent = true,
+        val pick = playingRadioPick() ?: return
+        playerRepository.requestRadio(pick, keepCurrent = true)
+    }
+
+    /** Radio options (the radio button's long press, the ⋮ menu's row): the Start a radio sheet on the playing song, always. */
+    fun openRadioOptions() {
+        val pick = playingRadioPick() ?: return
+        playerRepository.openRadioSheet(pick, keepCurrent = true)
+    }
+
+    private fun playingRadioPick(): com.stash.core.media.radio.RadioPick.Song? {
+        val track = _uiState.value.currentTrack ?: return null
+        return com.stash.core.media.radio.RadioPick.Song(
+            title = track.title,
+            artist = track.artist,
+            ytVideoId = track.youtubeId,
+            artUrl = track.albumArtPath ?: track.albumArtUrl,
         )
     }
 
@@ -1701,6 +1673,11 @@ class NowPlayingViewModel @Inject constructor(
                 val message = try {
                     val lyrics = lyricsRepository.get(track.id)
                     when {
+                        lyrics?.source == SpicyLyricsSource.SOURCE_ID -> {
+                            val from = lyricsRepository.writeSidecarFromOtherSources(track.id, interactive = true)
+                            if (from != null) "Saved $from lyrics with the song file"
+                            else "No other lyrics source has this song, so there's nothing to save as a file"
+                        }
                         lyrics != null && !(lyrics.syncedLrc.isNullOrBlank() && lyrics.plainText.isNullOrBlank()) -> {
                             // Explicit save always writes .lrc. The writer hops to Dispatchers.IO itself.
                             lyricsSidecarWriter.writeLrcSidecar(track.id, lyrics)
@@ -1963,8 +1940,11 @@ internal fun overlayDisplayTrack(
     // non-default codec.
     val hasRealFormat = streamFormat.streamOrigin != null ||
         (streamFormat.fileFormat.isNotBlank() && streamFormat.fileFormat != "opus")
+    // What the song shows while it plays (the catalog's own title and cover for the audio being heard) is known
+    // to the player alone, never to Room: carried over for the same song, streamed or a downloaded file.
+    val shown = if (idMatches) baseTrack.copy(playingAs = streamFormat.playingAs) else baseTrack
     return if (cameFromStreamResolver && idMatches && hasRealFormat) {
-        baseTrack.copy(
+        shown.copy(
             fileFormat = streamFormat.fileFormat,
             bitsPerSample = streamFormat.bitsPerSample ?: baseTrack.bitsPerSample,
             sampleRateHz = streamFormat.sampleRateHz ?: baseTrack.sampleRateHz,
@@ -1973,7 +1953,7 @@ internal fun overlayDisplayTrack(
             // Room), so always overlay from the active item when streaming.
             streamOrigin = streamFormat.streamOrigin,
         )
-    } else baseTrack
+    } else shown
 }
 
 /**
@@ -1997,3 +1977,7 @@ private const val BACK_COVER_RETRIES = 3
  * (a job that hangs) stops spinning after this. Every outcome the row records ends it sooner.
  */
 private const val DOWNLOAD_WATCHDOG_MS = 180_000L
+
+
+/** The fork's title tap: which album's offline page to open, and whose artist scopes it. */
+data class OfflineAlbumTarget(val albumName: String, val artistName: String)

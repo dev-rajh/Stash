@@ -31,12 +31,18 @@ enum class NowPlayingAction {
     POST_TO_COMMUNITY,
     VIEW_ALBUM,
     /**
-     * The fork's "More on Artist": resolves the playing artist and opens its
-     * real online profile page — what tapping the track block used to do
-     * before the title/artist taps became offline (library) opens.
+     * The song's artist page (the first act credited on a collaboration), as a menu row next to View Album. Pins are
+     * saved by name, so a new value needs no migration; not in [DefaultPins]. Supersedes the
+     * fork's MORE_ON_ARTIST (same job, now through MusicPages); stored pins under the old name
+     * are skipped by [parsePins].
      */
-    MORE_ON_ARTIST,
+    VIEW_ARTIST,
     PLAYBACK_SPEED,
+    /**
+     * The Sound sheet (the equalizer: looks, the curve, Bass and Treble), over Now Playing. A ⋮ menu row after
+     * Speed until the user pins it; pins are saved by name, so it needs no migration.
+     */
+    SOUND,
     /**
      * Settings › Audio & Quality's streaming switches (Lossless, Save Data, Prefer Tidal AAC) in a
      * sheet, to change them mid-listen without leaving the song (#716). Only while songs stream.
